@@ -35,7 +35,11 @@ public final class HudAndMenuRenderer {
     public static final int B_MENU = 25;
     public static final int B_PAUSE_SOUND = 26;
     public static final int B_SHOP_BACK = 27;
-    public static final int BUTTONS = 28;
+    public static final int B_MUTE = 28;
+    public static final int B_MUSIC = 29;
+    public static final int B_EFFECTS = 30;
+    public static final int B_SOUND_DONE = 31;
+    public static final int BUTTONS = 32;
 
     public static final int CARDS = 6;
     public static final int TABS = 3;
@@ -43,6 +47,9 @@ public final class HudAndMenuRenderer {
     private static final float BAR_H = 80f;
     private float rowH = 96f, listX = 120f, listW = 1000f;
     private static final float PRICE_W = 214f;
+    private static final float SOUND_TOP = 116f;
+    private static final float SOUND_BOTTOM = 604f;
+    private static final float SOUND_INSET = 54f;
 
     /** Shop tab currently shown (set by the engine): decides which cards can be hit. */
     public int shopTab;
@@ -119,11 +126,14 @@ public final class HudAndMenuRenderer {
         final float cx = width * 0.5f;
         final float side = 90f;
 
-        set(B_PLAY, side, 262f, 380f, 100f);
-        set(B_SHOP, side, 382f, 380f, 74f);
-        set(B_MISSIONS, side, 474f, 380f, 74f);
-        set(B_LANG, width - side - 176f, 40f, 176f, 68f);
-        set(B_SOUND, width - side - 176f - 88f, 40f, 68f, 68f);
+        // Keep the middle of the panorama open, especially the rider at 30% of the width.
+        float unit = Math.min(1f, (width - 2f * side) / 1170f);
+        float bottom = height - 146f;
+        set(B_PLAY, side, bottom, 234f * unit, 86f);
+        set(B_SHOP, side + 262f * unit, bottom, 185f * unit, 86f);
+        set(B_MISSIONS, side + 466f * unit, bottom, 196f * unit, 86f);
+        set(B_LANG, width - side - 154f, 43f, 154f, 66f);
+        set(B_SOUND, width - side - 242f, 43f, 64f, 66f);
         set(B_BACK, side, 36f, 150f, 64f);
 
         // shop: three tabs on top, list rows, bottom bar with Back
@@ -143,6 +153,12 @@ public final class HudAndMenuRenderer {
         set(B_QUIT, cx - 210f, 402f, 420f, 72f);
         set(B_RETRY, width - 400f, height - BAR_H, 400f, BAR_H);
         set(B_MENU, 0f, height - BAR_H, 340f, BAR_H);
+
+        float track = Math.min(560f, width - 2f * (side + SOUND_INSET));
+        set(B_MUTE, cx + track * 0.5f - 168f, 152f, 168f, 60f);
+        set(B_MUSIC, cx - track * 0.5f, 276f, track, 64f);
+        set(B_EFFECTS, cx - track * 0.5f, 396f, track, 64f);
+        set(B_SOUND_DONE, cx - 132f, 494f, 264f, 72f);
     }
 
     private boolean visible(int id, int state) {
@@ -168,14 +184,24 @@ public final class HudAndMenuRenderer {
     }
 
     /** Returns the id of the button under the point for the given screen, or -1. */
-    public int hit(int state, float x, float y) {
+    public int hit(GameEngine g, float x, float y) {
+        if (g.soundPanelOpen && (x < bx[B_MUSIC] - SOUND_INSET || x > bx[B_MUSIC] + bw[B_MUSIC] + SOUND_INSET
+                || y < SOUND_TOP || y > SOUND_BOTTOM)) {
+            return B_SOUND_DONE;
+        }
         for (int id = 0; id < BUTTONS; id++) {
-            if (visible(id, state) && x >= bx[id] - 8f && x <= bx[id] + bw[id] + 8f
+            boolean shown = g.soundPanelOpen ? id >= B_MUTE : visible(id, g.state);
+            float pad = id == B_MUSIC || id == B_EFFECTS ? 22f : 8f;
+            if (shown && x >= bx[id] - pad && x <= bx[id] + bw[id] + pad
                     && y >= by[id] - 8f && y <= by[id] + bh[id] + 8f) {
                 return id;
             }
         }
         return -1;
+    }
+
+    public int volumeAt(int id, float x) {
+        return Math.max(0, Math.min(100, Math.round((x - bx[id]) * 100f / bw[id])));
     }
 
     // ------------------------------------------------------------------ primitives
@@ -329,6 +355,10 @@ public final class HudAndMenuRenderer {
     // ------------------------------------------------------------------ entry point
 
     public void draw(Canvas c, GameEngine g) {
+        if (g.soundPanelOpen) {
+            drawSound(c, g);
+            return;
+        }
         switch (g.state) {
             case GameEngine.ST_MENU:
                 drawMenu(c, g);
@@ -502,52 +532,110 @@ public final class HudAndMenuRenderer {
     private void drawMenu(Canvas c, GameEngine g) {
         final Strings s = g.strings;
         final float side = 90f;
-        dim(c, 0x24060A24);
+        fill.setColor(WHITE);
+        fill.setShader(g.env.menuShade);
+        c.drawRect(0f, 0f, vw, vh, fill);
+        fill.setShader(null);
 
-        titlePaint.setTextSize(98f);
+        // The sun sits in the notch between the two crests of the wordmark.
+        float scale = Math.min(1f, (vw - 2f * side - 270f) / 630f);
+        c.save();
+        c.translate(side, 48f);
+        c.scale(scale, scale);
+        fill.setColor(0xFFFFDB96);
+        c.drawCircle(60f, 20f, 11f, fill);
+        path.rewind();
+        path.moveTo(0f, 71f);
+        path.quadTo(23f, 47f, 40f, 4f);
+        path.lineTo(62f, 47f);
+        path.lineTo(74f, 32f);
+        path.quadTo(84f, 55f, 102f, 68f);
+        path.lineTo(75f, 53f);
+        path.lineTo(72f, 44f);
+        path.lineTo(60f, 60f);
+        path.lineTo(39f, 26f);
+        path.lineTo(33f, 44f);
+        path.close();
+        fill.setColor(WHITE);
+        c.drawPath(path, fill);
+        titlePaint.setTextSize(60f);
         titlePaint.setTextAlign(Paint.Align.LEFT);
-        titlePaint.setColor(0x700B1230);
-        c.drawText(s.get(Strings.TITLE), side + 3f, 176f, titlePaint);
         titlePaint.setColor(WHITE);
-        c.drawText(s.get(Strings.TITLE), side, 172f, titlePaint);
+        c.drawText(s.get(Strings.TITLE), 124f, 48f, titlePaint);
         rankLine(buf, g);
-        shadowBuf(c, side + 6f, 222f, 26f, 0xFFE8F6FF, Paint.Align.LEFT);
+        labelBuf(c, 128f, 84f, 22f, 0xEBFFFFFF, Paint.Align.LEFT);
+        c.restore();
 
-        button(c, g, B_PLAY, s.get(Strings.PLAY), STYLE_PRIMARY, 44f);
-        button(c, g, B_SHOP, s.get(Strings.SHOP), STYLE_SECONDARY, 30f);
-        button(c, g, B_MISSIONS, s.get(Strings.MISSIONS), STYLE_SECONDARY, 30f);
+        float unit = bw[B_PLAY] / 234f;
+        float cy = by[B_PLAY] + bh[B_PLAY] * 0.5f;
+        float x = bx[B_PLAY], w = bw[B_PLAY];
+        fill.setColor(g.pressedBtn == B_PLAY ? 0xFFFFDB96 : 0xFAFFFAF0);
+        c.drawRoundRect(x, cy - 43f, x + w, cy + 43f, 43f, 43f, fill);
+        path.rewind();
+        path.moveTo(x + w * 0.19f, cy - 13f * unit);
+        path.lineTo(x + w * 0.28f, cy);
+        path.lineTo(x + w * 0.19f, cy + 13f * unit);
+        path.close();
+        fill.setColor(INK);
+        c.drawPath(path, fill);
+        label(c, s.get(Strings.PLAY), x + w * 0.59f, cy + 11f * unit, 32f * unit, INK, Paint.Align.CENTER);
 
-        // language toggle: the active language is highlighted
-        buttonBox(c, g, B_LANG, STYLE_SECONDARY);
+        menuAction(c, g, B_SHOP, s.get(Strings.SHOP), unit);
+        menuAction(c, g, B_MISSIONS, s.get(Strings.MISSIONS), unit);
+
         float lx = bx[B_LANG] + bw[B_LANG] * 0.5f;
-        float ly = by[B_LANG] + bh[B_LANG] * 0.5f + 11f;
+        float ly = by[B_LANG] + bh[B_LANG] * 0.5f;
         boolean uk = s.lang == Strings.LANG_UK;
-        label(c, "UA", lx - 22f, ly, 30f, uk ? TEAL : 0x80FFFFFF, Paint.Align.RIGHT);
-        label(c, "/", lx, ly, 30f, 0x80FFFFFF, Paint.Align.CENTER);
-        label(c, "EN", lx + 22f, ly, 30f, uk ? 0x80FFFFFF : TEAL, Paint.Align.LEFT);
+        int active = g.pressedBtn == B_LANG ? GOLD : WHITE;
+        label(c, "UA", lx - 18f, ly + 9f, 25f, uk ? active : DIM_TEXT, Paint.Align.RIGHT);
+        label(c, "/", lx, ly + 9f, 25f, 0x90FFFFFF, Paint.Align.CENTER);
+        label(c, "EN", lx + 18f, ly + 9f, 25f, uk ? DIM_TEXT : active, Paint.Align.LEFT);
+        boolean audible = g.save.soundOn && (g.save.musicVolume > 0 || g.save.effectsVolume > 0);
+        speakerIcon(c, bx[B_SOUND] + bw[B_SOUND] * 0.5f, ly, audible,
+                g.pressedBtn == B_SOUND ? GOLD : (audible ? WHITE : DIM_TEXT));
 
-        buttonBox(c, g, B_SOUND, STYLE_SECONDARY);
-        speakerIcon(c, bx[B_SOUND] + bw[B_SOUND] * 0.5f - 3f, by[B_SOUND] + bh[B_SOUND] * 0.5f,
-                g.save.soundOn, g.save.soundOn ? WHITE : 0xFFFF8A8A);
-
-        // records panel
-        final float pw = 470f, ph = 286f;
-        final float px = vw - side - pw, py = 262f;
-        panel(c, px, py, pw, ph, PANEL);
-        float rowY = py + 62f;
-        label(c, s.get(Strings.BEST_DIST), px + 34f, rowY, 25f, DIM_TEXT, Paint.Align.LEFT);
+        float right = vw - side;
+        float distX = right - 384f * unit;
+        float scoreX = right - 198f * unit;
+        float orbX = right - 50f * unit;
         buf.clear().add((int) g.save.bestDistance).add(' ').add(s.get(Strings.METERS));
-        labelBuf(c, px + pw - 34f, rowY, 32f, WHITE, Paint.Align.RIGHT);
-        rowY += 82f;
-        label(c, s.get(Strings.BEST_SCORE), px + 34f, rowY, 25f, DIM_TEXT, Paint.Align.LEFT);
+        menuStat(c, distX, cy, s.get(Strings.BEST_DIST), unit, false);
         buf.clear().add(g.save.bestScore);
-        labelBuf(c, px + pw - 34f, rowY, 32f, WHITE, Paint.Align.RIGHT);
-        rowY += 82f;
-        label(c, s.get(Strings.ORBS), px + 34f, rowY, 25f, DIM_TEXT, Paint.Align.LEFT);
+        menuStat(c, scoreX, cy, s.get(Strings.BEST_SCORE), unit, false);
         buf.clear().add(g.save.orbs);
-        labelBuf(c, px + pw - 34f, rowY, 32f, GOLD, Paint.Align.RIGHT);
-        text.setTextSize(32f);
-        orbIcon(c, px + pw - 34f - buf.width(text) - 24f, rowY - 11f, 9f);
+        menuStat(c, orbX, cy, s.get(Strings.ORBS), unit, true);
+    }
+
+    private void menuAction(Canvas c, GameEngine g, int id, String caption, float unit) {
+        int color = g.pressedBtn == id ? GOLD : WHITE;
+        text.setTextSize(25f * unit);
+        float cx = bx[id] + (bw[id] - text.measureText(caption)) * 0.5f;
+        float cy = by[id] + bh[id] * 0.5f;
+        c.save();
+        c.translate(cx - 25f * unit, cy);
+        c.scale(unit, unit);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(2.7f);
+        if (id == B_SHOP) {
+            c.drawRoundRect(-14f, -9f, 14f, 16f, 4f, 4f, stroke);
+            c.drawArc(-7f, -18f, 7f, -1f, 180f, 180f, false, stroke);
+        } else {
+            c.drawCircle(0f, 0f, 15f, stroke);
+            path.rewind();
+            path.moveTo(-7f, 0f);
+            path.lineTo(-2f, 5f);
+            path.lineTo(8f, -6f);
+            c.drawPath(path, stroke);
+        }
+        c.restore();
+        label(c, caption, cx + 6f * unit, cy + 8.5f * unit, 25f * unit, color, Paint.Align.LEFT);
+    }
+
+    private void menuStat(Canvas c, float x, float cy, String caption, float unit, boolean gold) {
+        text.setTextSize(34f * unit);
+        float size = Math.min(34f, 34f * 132f * unit / Math.max(1f, buf.width(text))) * unit;
+        labelBuf(c, x, cy, size, gold ? GOLD : WHITE, Paint.Align.CENTER);
+        label(c, caption, x, cy + 30f * unit, 19f * unit, 0xDAFFFFFF, Paint.Align.CENTER);
     }
 
     // ------------------------------------------------------------------ shop
@@ -1101,6 +1189,49 @@ public final class HudAndMenuRenderer {
         }
     }
 
+    // ------------------------------------------------------------------ sound
+
+    private void drawSound(Canvas c, GameEngine g) {
+        final Strings s = g.strings;
+        final boolean on = g.save.soundOn;
+        final float x = bx[B_MUSIC];
+        dim(c, 0x800F192B);
+        panel(c, x - SOUND_INSET, SOUND_TOP, bw[B_MUSIC] + 2f * SOUND_INSET,
+                SOUND_BOTTOM - SOUND_TOP, 0xEC17283B);
+        label(c, s.get(Strings.SOUND), x, 196f, 40f, WHITE, Paint.Align.LEFT);
+
+        final float mx = bx[B_MUTE];
+        final float my = by[B_MUTE] + bh[B_MUTE] * 0.5f;
+        final int tint = on ? 0xFFFFDB96 : 0xFFD3DDE9;
+        fill.setColor(g.pressedBtn == B_MUTE ? 0x4CFFFFFF : 0x1CFFFFFF);
+        c.drawRoundRect(mx, by[B_MUTE], mx + bw[B_MUTE], my + bh[B_MUTE] * 0.5f, 30f, 30f, fill);
+        speakerIcon(c, mx + 38f, my, on, tint);
+        label(c, s.get(on ? Strings.ON : Strings.OFF), mx + 111f, my + 8f, 22f, tint, Paint.Align.CENTER);
+
+        volumeSlider(c, g, B_MUSIC, s.get(Strings.MUSIC), g.save.musicVolume, tint);
+        volumeSlider(c, g, B_EFFECTS, s.get(Strings.EFFECTS), g.save.effectsVolume, tint);
+        button(c, g, B_SOUND_DONE, s.get(Strings.DONE), STYLE_PRIMARY, 28f);
+    }
+
+    private void volumeSlider(Canvas c, GameEngine g, int id, String name, int percent, int tint) {
+        final float x = bx[id], y = by[id] + bh[id] * 0.5f;
+        final float knob = x + bw[id] * percent * 0.01f;
+        label(c, name, x, y - 38f, 27f, WHITE, Paint.Align.LEFT);
+        buf.clear().add(percent).add('%');
+        labelBuf(c, x + bw[id], y - 38f, 25f, tint, Paint.Align.RIGHT);
+        stroke.setStrokeWidth(7f);
+        stroke.setColor(0x35FFFFFF);
+        c.drawLine(x, y, x + bw[id], y, stroke);
+        stroke.setColor(tint);
+        c.drawLine(x, y, knob, y, stroke);
+        if (g.pressedBtn == id) {
+            fill.setColor(0x30FFFFFF);
+            c.drawCircle(knob, y, 29f, fill);
+        }
+        fill.setColor(0xFFFFFAF0);
+        c.drawCircle(knob, y, 16f, fill);
+    }
+
     // ------------------------------------------------------------------ pause
 
     private void drawPause(Canvas c, GameEngine g) {
@@ -1112,10 +1243,13 @@ public final class HudAndMenuRenderer {
 
         buttonBox(c, g, B_PAUSE_SOUND, STYLE_SECONDARY);
         float sy = by[B_PAUSE_SOUND] + bh[B_PAUSE_SOUND] * 0.5f;
-        boolean on = g.save.soundOn;
+        boolean on = g.save.soundOn && (g.save.musicVolume > 0 || g.save.effectsVolume > 0);
         speakerIcon(c, bx[B_PAUSE_SOUND] + 56f, sy, on, on ? WHITE : 0xFFFF8A8A);
-        buf.clear().add(s.get(Strings.SOUND)).add(": ").add(s.get(on ? Strings.ON : Strings.OFF));
-        labelBuf(c, cx + 20f, sy + 10f, 28f, WHITE, Paint.Align.CENTER);
+        label(c, s.get(Strings.SOUND), cx, sy + 10f, 28f, WHITE, Paint.Align.CENTER);
+        stroke.setColor(DIM_TEXT);
+        stroke.setStrokeWidth(3f);
+        c.drawLine(cx + 153f, sy - 9f, cx + 162f, sy, stroke);
+        c.drawLine(cx + 162f, sy, cx + 153f, sy + 9f, stroke);
 
         button(c, g, B_QUIT, s.get(Strings.QUIT), STYLE_SECONDARY, 28f);
 

@@ -96,7 +96,10 @@ public final class Strings {
     public static final int FLOW_UNLOCK_NAME = 117;
     public static final int FLOW_UNLOCK_DESC = 118;
     public static final int TUT_DASH = 119;       // hint 6 (hints 0..5 are TUT + i)
-    public static final int COUNT = 120;
+    public static final int MUSIC = 120;
+    public static final int EFFECTS = 121;
+    public static final int DONE = 122;
+    public static final int COUNT = 123;
 
     public static final int MISSION_TYPES = 10;
     public static final int RANK_NAMES = 8;
@@ -134,7 +137,8 @@ public final class Strings {
             R.string.your_score, R.string.dist_travelled, R.string.trick_score, R.string.best_combo,
             R.string.chasms_cleared, R.string.goals_done, R.string.total, R.string.home,
             R.string.play_again, R.string.upgrade, R.string.complete, R.string.purchase,
-            R.string.flow_unlock_name, R.string.flow_unlock_desc, R.string.tut_6
+            R.string.flow_unlock_name, R.string.flow_unlock_desc, R.string.tut_6,
+            R.string.music, R.string.effects, R.string.done
     };
 
     private final String[][] table = new String[2][COUNT];

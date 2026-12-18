@@ -2,9 +2,10 @@ package com.ccs.zenith_rider.audio;
 
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
-import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.os.Process;
+
+import java.util.Arrays;
 
 /**
  * Fully procedural audio: generative pentatonic ambient music and every sound effect are
@@ -28,7 +29,8 @@ public final class ProceduralAudioEngine implements Runnable {
     }
 
     private static final int PADS = 10;
-    private static final int BELLS = 8;
+    private static final int MUSIC_BELLS = 6;
+    private static final int BELLS = MUSIC_BELLS + 8;
     private static final int ORB_VOICES = 4;
 
     private static final float[] ROOTS = {130.81f, 146.83f, 110.00f, 92.50f};
@@ -46,6 +48,8 @@ public final class ProceduralAudioEngine implements Runnable {
 
     // ---- parameters written by the game thread ----
     private volatile boolean muted;
+    private volatile float musicLevel = 1f;
+    private volatile float effectsLevel = 1f;
     private volatile float slideLevel;
     private volatile float slideSpeed;
     private volatile float railLevel;
@@ -75,14 +79,16 @@ public final class ProceduralAudioEngine implements Runnable {
     private final int[] bellDelay = new int[BELLS];
     private final boolean[] bellOn = new boolean[BELLS];
     private int bellCursor;
+    private int effectCursor = MUSIC_BELLS;
 
     private int samplesToChord = SR / 2;
     private int samplesToBell = SR * 2;
     private int chordStep;
 
     private final float[] delay = new float[SR / 2 + 1];
+    private final float[] effectDelay = new float[delay.length];
     private int delayPos;
-    private float delayLp;
+    private float delayLp, effectDelayLp;
 
     // ---- sfx state ----
     private int noiseState = 0x1234ABCD;
@@ -119,7 +125,8 @@ public final class ProceduralAudioEngine implements Runnable {
     private int dashT = -1;
     private float dashLow, dashBand;
 
-    private float masterGain;
+    private float musicGain, effectsGain;
+    private boolean silent;
 
     // ------------------------------------------------------------------ control API
 
@@ -142,7 +149,6 @@ public final class ProceduralAudioEngine implements Runnable {
                             .build())
                     .setBufferSizeInBytes(bufBytes)
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setSessionId(AudioManager.AUDIO_SESSION_ID_GENERATE)
                     .build();
             if (track.getState() != AudioTrack.STATE_INITIALIZED) {
                 track.release();
@@ -154,7 +160,8 @@ public final class ProceduralAudioEngine implements Runnable {
             track = null;
             return;
         }
-        masterGain = 0f;
+        musicGain = effectsGain = 0f;
+        silent = false;
         running = true;
         thread = new Thread(this, "ZenithAudio");
         thread.start();
@@ -187,8 +194,10 @@ public final class ProceduralAudioEngine implements Runnable {
         muted = value;
     }
 
-    public boolean isMuted() {
-        return muted;
+    /** Squared faders give finer control at quiet listening levels. */
+    public void setLevels(int music, int effects) {
+        musicLevel = music * music * 0.0001f;
+        effectsLevel = effects * effects * 0.0001f;
     }
 
     /** Continuous ride sounds: slide hiss level and speed (0..1), rail grind, air wind. */
@@ -308,9 +317,16 @@ public final class ProceduralAudioEngine implements Runnable {
         }
     }
 
-    private void triggerBell(float freq, float amp, float decaySeconds, int delaySamples) {
-        int v = bellCursor;
-        bellCursor = (bellCursor + 1) % BELLS;
+    private void triggerBell(float freq, float amp, float decaySeconds, int delaySamples, boolean effect) {
+        // A trick arpeggio must never steal a voice from the background music.
+        int v;
+        if (effect) {
+            v = effectCursor;
+            effectCursor = effectCursor + 1 == BELLS ? MUSIC_BELLS : effectCursor + 1;
+        } else {
+            v = bellCursor;
+            bellCursor = (bellCursor + 1) % MUSIC_BELLS;
+        }
         bellInc[v] = freq / SR;
         bellPhase[v] = 0f;
         bellEnv[v] = 1f;
@@ -343,7 +359,7 @@ public final class ProceduralAudioEngine implements Runnable {
         if ((noise() * 0.5f + 0.5f) < chance) {
             int shift = (int) (altitude * 3.99f);
             int degree = 5 + shift + (int) ((noise() * 0.5f + 0.5f) * 7.99f);
-            triggerBell(degreeFrequency(degree, 2f), 0.05f + 0.02f * flow, 1.4f, 0);
+            triggerBell(degreeFrequency(degree, 2f), 0.05f + 0.02f * flow, 1.4f, 0, false);
         }
         samplesToBell = (int) (SR * (0.85f - 0.4f * flow));
     }
@@ -410,26 +426,56 @@ public final class ProceduralAudioEngine implements Runnable {
         t = trickTrig;
         if (t != trickSeen) {
             trickSeen = t;
-            triggerBell(degreeFrequency(7, 2f), 0.10f, 0.5f, 0);
-            triggerBell(degreeFrequency(9, 2f), 0.10f, 0.7f, (int) (SR * 0.08f));
+            triggerBell(degreeFrequency(7, 2f), 0.10f, 0.5f, 0, true);
+            triggerBell(degreeFrequency(9, 2f), 0.10f, 0.7f, (int) (SR * 0.08f), true);
         }
         t = flowTrig;
         if (t != flowSeen) {
             flowSeen = t;
             for (int i = 0; i < FLOW_ARPEGGIO.length; i++) {
-                triggerBell(degreeFrequency(FLOW_ARPEGGIO[i], 2f), 0.11f, 1.1f, (int) (SR * 0.07f * i));
+                triggerBell(degreeFrequency(FLOW_ARPEGGIO[i], 2f), 0.11f, 1.1f, (int) (SR * 0.07f * i), true);
             }
         }
     }
 
     private void renderBlock() {
+        final float master = muted ? 0f : 0.9f;
+        final float musicTarget = master * musicLevel;
+        final float effectsTarget = master * effectsLevel;
+        if (musicTarget == 0f && effectsTarget == 0f && musicGain == 0f && effectsGain == 0f) {
+            // Keep the track clocked without synthesising 44,100 inaudible samples/s.
+            // Discard events while silent so they cannot all play on unmute.
+            if (!silent) {
+                Arrays.fill(pcm, (short) 0);
+                Arrays.fill(orbEnv, 0f);
+                Arrays.fill(bellOn, MUSIC_BELLS, BELLS, false);
+                Arrays.fill(effectDelay, 0f);
+                effectDelayLp = 0f;
+                jumpT = landT = thudT = shatterT = uiT = thunderT = dashT = -1;
+                samplesSinceOrb = SR * 4;
+                silent = true;
+            }
+            jumpSeen = jumpTrig;
+            landSeen = landTrig;
+            orbSeen = orbTrig;
+            thudSeen = thudTrig;
+            shatterSeen = shatterTrig;
+            flowSeen = flowTrig;
+            uiSeen = uiTrig;
+            trickSeen = trickTrig;
+            thunderSeen = thunderTrig;
+            dashSeen = dashTrig;
+            return;
+        }
+        silent = false;
         handleTriggers();
 
         final float slideTarget = slideLevel;
         final float railTarget = railLevel;
         final float windTarget = windLevel;
         final float speed = slideSpeed;
-        final float gainTarget = muted ? 0f : 0.9f;
+        final float musicStep = (musicTarget - musicGain) / BLOCK;
+        final float effectsStep = (effectsTarget - effectsGain) / BLOCK;
         final float rainTarget = rainLevel;
         final float galeTarget = galeLevel;
 
@@ -453,6 +499,7 @@ public final class ProceduralAudioEngine implements Runnable {
 
             // ---------------- pads ----------------
             float music = 0f;
+            float effects = 0f;
             for (int v = 0; v < PADS; v++) {
                 int stage = padStage[v];
                 if (stage == 0) {
@@ -510,7 +557,12 @@ public final class ProceduralAudioEngine implements Runnable {
                 }
                 bellPhase[v] = ph;
                 int idx = (int) (ph * TABLE);
-                music += (SIN[idx & TABLE_MASK] + 0.22f * SIN[(idx * 3) & TABLE_MASK]) * env * bellAmp[v];
+                float note = (SIN[idx & TABLE_MASK] + 0.22f * SIN[(idx * 3) & TABLE_MASK]) * env * bellAmp[v];
+                if (v < MUSIC_BELLS) {
+                    music += note;
+                } else {
+                    effects += note;
+                }
             }
 
             // ---------------- orb chimes (root + fifth + octave) ----------------
@@ -535,7 +587,7 @@ public final class ProceduralAudioEngine implements Runnable {
                 }
                 orbPhase2[v] = ph2;
                 int idx = (int) (ph * TABLE);
-                music += (SIN[idx & TABLE_MASK] + 0.5f * SIN[(int) (ph2 * TABLE) & TABLE_MASK]
+                effects += (SIN[idx & TABLE_MASK] + 0.5f * SIN[(int) (ph2 * TABLE) & TABLE_MASK]
                         + 0.35f * SIN[(idx << 1) & TABLE_MASK]) * env * 0.085f;
             }
 
@@ -543,10 +595,14 @@ public final class ProceduralAudioEngine implements Runnable {
             float echoed = delay[delayPos];
             delayLp += (echoed - delayLp) * 0.35f;
             delay[delayPos] = music + delayLp * 0.42f;
+            float effectEcho = effectDelay[delayPos];
+            effectDelayLp += (effectEcho - effectDelayLp) * 0.35f;
+            effectDelay[delayPos] = effects + effectDelayLp * 0.42f;
             if (++delayPos >= delayLen) {
                 delayPos = 0;
             }
-            float sample = music + echoed * 0.38f;
+            music += echoed * 0.38f;
+            float sample = effects + effectEcho * 0.38f;
 
             // ---------------- noise sources ----------------
             float white = noise();
@@ -727,9 +783,10 @@ public final class ProceduralAudioEngine implements Runnable {
                 }
             }
 
-            // ---------------- master: mute fade + soft clip ----------------
-            masterGain += (gainTarget - masterGain) * 0.0008f;
-            sample *= masterGain;
+            // Ramp both channels over one block (11.6 ms) before soft clipping.
+            musicGain += musicStep;
+            effectsGain += effectsStep;
+            sample = music * musicGain + sample * effectsGain;
             if (sample > 1f) {
                 sample = 1f;
             } else if (sample < -1f) {
@@ -738,5 +795,7 @@ public final class ProceduralAudioEngine implements Runnable {
             sample = sample * (1.5f - 0.5f * sample * sample);
             pcm[n] = (short) (sample * 32000f);
         }
+        musicGain = musicTarget;
+        effectsGain = effectsTarget;
     }
 }

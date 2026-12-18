@@ -93,7 +93,7 @@ public final class ParticlePool {
      * Draws all particles relative to the camera. {@code ahead} is the time since the last physics
      * step and is used to extrapolate positions for smooth motion on high refresh-rate screens.
      */
-    public void draw(Canvas canvas, Paint fill, Paint stroke, float camX, float camY,
+    public void draw(Canvas canvas, Paint fill, Paint stroke, Paint powder, float camX, float camY,
                      float left, float right, float ahead) {
         for (int i = 0; i < count; i++) {
             float px = x[i] + vx[i] * ahead;
@@ -124,8 +124,18 @@ public final class ParticlePool {
                     break;
                 }
                 case DUST: {
+                    // Fine ice grains stay sharp as the powder around them disperses.
+                    if (size[i] > 4.5f) {
+                        float radius = size[i] * (5.8f - 3.5f * k);
+                        powder.setAlpha((int) (alpha * k * 0.68f));
+                        canvas.save();
+                        canvas.translate(sx, sy);
+                        canvas.scale(radius * 1.36f, radius * 0.83f);
+                        canvas.drawCircle(0f, 0f, 1f, powder);
+                        canvas.restore();
+                    }
                     fill.setColor(argb);
-                    canvas.drawCircle(sx, sy, size[i] * (1.6f - 0.6f * k), fill);
+                    canvas.drawCircle(sx, sy, size[i] * (0.14f + 0.24f * k), fill);
                     break;
                 }
                 default: {

@@ -2,6 +2,9 @@ package com.ccs.zenith_rider.engine;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -11,9 +14,8 @@ import android.view.SurfaceView;
  * SurfaceView hosting the game thread.
  *
  * The loop uses a fixed physics step (1/60 s) driven by a time accumulator and renders with the
- * leftover fraction as an interpolation factor, so motion stays smooth on 90 Hz and 120 Hz
- * panels. Rendering goes through a hardware-accelerated Canvas; buffer posting throttles the
- * loop to the display refresh rate. Nothing is allocated inside run().
+ * leftover fraction as an interpolation factor. Buffer posting throttles the hardware Canvas.
+ * Only the UI thread changes the render resolution. Touch and physics keep their coordinates.
  */
 public final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runnable {
 
@@ -26,11 +28,57 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     private volatile boolean running;
     private volatile boolean surfaceReady;
     private boolean resumed;
-    private volatile int surfaceW, surfaceH;
+    private volatile int viewW, viewH;
     private boolean hardwareCanvas = true;
+    private final PowerManager power;
+    private volatile int frames;
+    private volatile boolean paused;
+    private int lastFrames, slowWindows, steadyWindows;
+    private long lastSample;
+    private int renderHeight;
+
+    // A single long frame (e.g. an activity transition) should not change resolution.
+    // At 1080p the two lighter modes shade 36% and 56% fewer pixels respectively.
+    private final Runnable sampleLoad = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            int current = frames;
+            float fps = (current - lastFrames) * 1000f / Math.max(1L, now - lastSample);
+            if (surfaceReady && !paused && current != lastFrames && viewH > 720) {
+                int heat = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? power.getCurrentThermalStatus() : 0;
+                slowWindows = fps < 54f ? slowWindows + 1 : 0;
+                steadyWindows = fps >= 58f && heat < PowerManager.THERMAL_STATUS_MODERATE
+                        ? steadyWindows + 1 : 0;
+                int next = renderHeight;
+                if (heat >= PowerManager.THERMAL_STATUS_SEVERE) {
+                    next = 720;
+                } else if (slowWindows >= 2) {
+                    next = renderHeight > 864 ? 864 : 720;
+                } else if (heat >= PowerManager.THERMAL_STATUS_MODERATE) {
+                    next = Math.min(renderHeight, 864);
+                } else if (steadyWindows >= 20) {
+                    next = renderHeight < 864 ? Math.min(viewH, 864) : viewH;
+                }
+                if (next != renderHeight) {
+                    resizeBuffer(next);
+                }
+            } else {
+                slowWindows = steadyWindows = 0;
+            }
+            lastFrames = current;
+            lastSample = now;
+            postDelayed(this, 1500L);
+        }
+    };
 
     public GameView(Context context, Runnable exitCallback) {
         super(context);
+        power = context.getSystemService(PowerManager.class);
         engine = new GameEngine(context);
         engine.setExitCallback(exitCallback);
         getHolder().addCallback(this);
@@ -42,12 +90,17 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
     public void onHostResume() {
         resumed = true;
+        lastSample = SystemClock.uptimeMillis();
+        lastFrames = frames;
+        slowWindows = steadyWindows = 0;
+        postDelayed(sampleLoad, 1500L);
         engine.onHostResume();
         startLoop();
     }
 
     public void onHostPause() {
         resumed = false;
+        removeCallbacks(sampleLoad);
         stopLoop();
         engine.onHostPause();
     }
@@ -63,14 +116,31 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            holder.getSurface().setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        }
         surfaceReady = true;
         startLoop();
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        surfaceW = width;
-        surfaceH = height;
+        // A buffer resize must not rebuild the palette or relayout touch targets.
+        if (getWidth() != viewW || getHeight() != viewH) {
+            viewW = getWidth();
+            viewH = getHeight();
+            resizeBuffer(viewH);
+        }
+    }
+
+    private void resizeBuffer(int height) {
+        renderHeight = height;
+        slowWindows = steadyWindows = 0;
+        if (height == viewH) {
+            getHolder().setSizeFromLayout();
+        } else {
+            getHolder().setFixedSize(Math.round((float) viewW * height / viewH), height);
+        }
     }
 
     @Override
@@ -111,14 +181,25 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-            case MotionEvent.ACTION_POINTER_DOWN: {
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (engine.soundPanelOpen) {
+                    return true;
+                }
+                // Fall through to preserve in-flight multi-touch jumps.
+            case MotionEvent.ACTION_DOWN: {
                 int idx = event.getActionIndex();
                 engine.queueEvent(GameEngine.TOUCH_DOWN, event.getX(idx), event.getY(idx));
                 return true;
             }
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL: {
+            case MotionEvent.ACTION_MOVE:
+                if (engine.soundPanelOpen) {
+                    engine.queueEvent(GameEngine.TOUCH_MOVE, event.getX(), event.getY());
+                }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                engine.queueEvent(GameEngine.TOUCH_CANCEL, 0f, 0f);
+                return true;
+            case MotionEvent.ACTION_UP: {
                 engine.queueEvent(GameEngine.TOUCH_UP, event.getX(), event.getY());
                 return true;
             }
@@ -137,12 +218,12 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
         int knownW = 0, knownH = 0;
 
         while (running) {
-            if (!surfaceReady || surfaceW == 0 || surfaceH == 0) {
+            if (!surfaceReady || viewW == 0 || viewH == 0) {
                 sleepQuietly(8L);
                 last = System.nanoTime();
                 continue;
             }
-            int w = surfaceW, h = surfaceH;
+            int w = viewW, h = viewH;
             if (w != knownW || h != knownH) {
                 knownW = w;
                 knownH = h;
@@ -201,6 +282,12 @@ public final class GameView extends SurfaceView implements SurfaceHolder.Callbac
             }
             if (canvas == null) {
                 sleepQuietly(4L);
+            } else {
+                paused = engine.state == GameEngine.ST_PAUSE;
+                frames++;
+                if (paused && engine.idleOnPause()) {
+                    last = System.nanoTime();
+                }
             }
         }
     }

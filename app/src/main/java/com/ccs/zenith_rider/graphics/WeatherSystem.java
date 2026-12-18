@@ -42,6 +42,8 @@ public final class WeatherSystem {
     public float rain;
     public float fog;
     public float wind;
+    /** Cumulative wind for animation phase. A change of speed must not move past snowfalls. */
+    float windTime;
     public float storm;
 
     public int kind = CLEAR;
@@ -80,6 +82,7 @@ public final class WeatherSystem {
         rain += (t[2] - rain) * k;
         fog += (t[3] - fog) * k;
         wind += (t[4] - wind) * k;
+        windTime += dt * wind;
         storm += (t[5] - storm) * k;
 
         if (storm > 0.5f) {

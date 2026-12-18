@@ -35,6 +35,8 @@ public final class SaveManager {
     /** 0 = English, 1 = Ukrainian, -1 = not chosen yet (follow the device locale). */
     public int language = -1;
     public boolean soundOn = true;
+    public int musicVolume;
+    public int effectsVolume;
     /** Bit mask of tutorial hints that were already shown and completed. */
     public int tutorialMask;
     public int totalRuns;
@@ -70,6 +72,8 @@ public final class SaveManager {
         missionCursor = prefs.getInt("missionCursor", 0);
         language = prefs.getInt("language", -1);
         soundOn = prefs.getBoolean("soundOn", true);
+        musicVolume = clamp(prefs.getInt("musicVolume", 100), 0, 100);
+        effectsVolume = clamp(prefs.getInt("effectsVolume", 100), 0, 100);
         tutorialMask = prefs.getInt("tutorialMask", 0);
         totalRuns = prefs.getInt("totalRuns", 0);
         ridersOwned = prefs.getInt("ridersOwned", 1) | 1;
@@ -102,6 +106,8 @@ public final class SaveManager {
         e.putInt("missionCursor", missionCursor);
         e.putInt("language", language);
         e.putBoolean("soundOn", soundOn);
+        e.putInt("musicVolume", musicVolume);
+        e.putInt("effectsVolume", effectsVolume);
         e.putInt("tutorialMask", tutorialMask);
         e.putInt("totalRuns", totalRuns);
         e.putInt("ridersOwned", ridersOwned);

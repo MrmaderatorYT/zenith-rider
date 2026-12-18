@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
-import android.view.Display;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -45,18 +44,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
-        // Ask for the fastest display mode at the current resolution (90 / 120 Hz panels).
-        Display display = getWindowManager().getDefaultDisplay();
-        Display.Mode current = display.getMode();
-        Display.Mode best = current;
-        for (Display.Mode mode : display.getSupportedModes()) {
-            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
-                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
-                    && mode.getRefreshRate() > best.getRefreshRate()) {
-                best = mode;
-            }
-        }
-        lp.preferredDisplayModeId = best.getModeId();
+        // Keep the display at the simulation's cadence instead of asking the GPU
+        // to fill 90 or 120 frames per second throughout a long run.
+        lp.preferredRefreshRate = 60f;
         window.setAttributes(lp);
 
         gameView = new GameView(this, exitCallback);

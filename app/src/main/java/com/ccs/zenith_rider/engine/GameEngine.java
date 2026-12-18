@@ -44,6 +44,8 @@ public final class GameEngine implements PhysicsSystem.Listener {
     public static final int TOUCH_DOWN = 0;
     public static final int TOUCH_UP = 1;
     public static final int KEY_BACK = 2;
+    public static final int TOUCH_MOVE = 3;
+    public static final int TOUCH_CANCEL = 4;
 
     public static final int MAX_COMBO = 10;
     public static final int ORB_POINTS = 10;
@@ -79,7 +81,7 @@ public final class GameEngine implements PhysicsSystem.Listener {
     public int state = ST_MENU;
     public float vw = 1280f;
     public float vh = VIRTUAL_HEIGHT;
-    private float scale = 1f;
+    private float inputScale = 1f;
     private boolean sized;
 
     // ---- run state (read by the HUD) ----
@@ -120,6 +122,7 @@ public final class GameEngine implements PhysicsSystem.Listener {
     public float noFundsTimer;
     public float time;
     public int pressedBtn = -1;
+    public volatile boolean soundPanelOpen;
 
     private float comboTimer;
     private float scoreAcc, flowDistAcc, glideDistAcc;
@@ -170,6 +173,7 @@ public final class GameEngine implements PhysicsSystem.Listener {
         env.update(0f);
         hud = new HudAndMenuRenderer();
         physics.setListener(this);
+        audio.setLevels(save.musicVolume, save.effectsVolume);
         audio.setMuted(!save.soundOn);
         fadePaint.setColor(0xFF070B24);
         enterAttract();
@@ -181,8 +185,8 @@ public final class GameEngine implements PhysicsSystem.Listener {
 
     /** Called from the game thread when the surface size is known or changes. */
     public void resize(int widthPx, int heightPx) {
-        scale = heightPx / VIRTUAL_HEIGHT;
-        vw = widthPx / scale;
+        inputScale = heightPx / VIRTUAL_HEIGHT;
+        vw = widthPx / inputScale;
         vh = VIRTUAL_HEIGHT;
         env.build(vw, vh);
         renderer.build(vw, vh);
@@ -234,7 +238,10 @@ public final class GameEngine implements PhysicsSystem.Listener {
             if (state == ST_PLAY) {
                 state = ST_PAUSE;
             }
+            evCount = 0;
+            pressedBtn = -1;
             held = false;
+            pressEdge = false;
         }
         audio.setRide(0f, 0f, 0f, 0f);
         audio.stop();
@@ -246,13 +253,36 @@ public final class GameEngine implements PhysicsSystem.Listener {
     /** Thread-safe: called from the UI thread with raw pixel coordinates. */
     public void queueEvent(int type, float px, float py) {
         synchronized (inputLock) {
+            // A fast drag only needs its latest position. Keep the release in the queue.
+            if (type == TOUCH_MOVE && evCount > 0 && evType[evCount - 1] == TOUCH_MOVE) {
+                evCount--;
+            }
             if (evCount < EVENT_CAPACITY) {
                 evType[evCount] = type;
                 evX[evCount] = px;
                 evY[evCount] = py;
                 evCount++;
+                inputLock.notify();
             }
         }
+    }
+
+    /** The pause screen is still. Wake immediately on input, or occasionally for a surface redraw. */
+    boolean idleOnPause() {
+        if (state != ST_PAUSE || fade > 0f || shake > 0.3f) {
+            return false;
+        }
+        audio.setRide(0f, 0f, 0f, 0f);
+        synchronized (inputLock) {
+            if (evCount == 0) {
+                try {
+                    inputLock.wait(250L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        return true;
     }
 
     public void processInput() {
@@ -267,12 +297,12 @@ public final class GameEngine implements PhysicsSystem.Listener {
             evCount = 0;
         }
         for (int i = 0; i < n; i++) {
-            float x = workX[i] / scale;
-            float y = workY[i] / scale;
+            float x = workX[i] / inputScale;
+            float y = workY[i] / inputScale;
             switch (workType[i]) {
                 case TOUCH_DOWN:
                     if (state == ST_PLAY) {
-                        if (hud.hit(state, x, y) == HudAndMenuRenderer.B_PAUSE) {
+                        if (hud.hit(this, x, y) == HudAndMenuRenderer.B_PAUSE) {
                             state = ST_PAUSE;
                             held = false;
                             audio.playUi();
@@ -281,16 +311,29 @@ public final class GameEngine implements PhysicsSystem.Listener {
                             pressEdge = true;
                         }
                     } else if (state != ST_DYING) {
-                        pressedBtn = hud.hit(state, x, y);
+                        pressedBtn = hud.hit(this, x, y);
+                        adjustVolume(x);
                     }
+                    break;
+                case TOUCH_MOVE:
+                    adjustVolume(x);
                     break;
                 case TOUCH_UP:
                     held = false;
-                    if (state != ST_PLAY && state != ST_DYING && pressedBtn >= 0
-                            && hud.hit(state, x, y) == pressedBtn) {
+                    if (adjustVolume(x)) {
+                        save.save();
+                        if (pressedBtn == HudAndMenuRenderer.B_EFFECTS) {
+                            audio.playUi();
+                        }
+                    } else if (state != ST_PLAY && state != ST_DYING && pressedBtn >= 0
+                            && hud.hit(this, x, y) == pressedBtn) {
                         onButton(pressedBtn);
                     }
                     pressedBtn = -1;
+                    break;
+                case TOUCH_CANCEL:
+                    held = false;
+                    finishDrag();
                     break;
                 default:
                     onBack();
@@ -299,7 +342,31 @@ public final class GameEngine implements PhysicsSystem.Listener {
         }
     }
 
+    private boolean adjustVolume(float x) {
+        if (pressedBtn == HudAndMenuRenderer.B_MUSIC) {
+            save.musicVolume = hud.volumeAt(pressedBtn, x);
+        } else if (pressedBtn == HudAndMenuRenderer.B_EFFECTS) {
+            save.effectsVolume = hud.volumeAt(pressedBtn, x);
+        } else {
+            return false;
+        }
+        audio.setLevels(save.musicVolume, save.effectsVolume);
+        return true;
+    }
+
+    private void finishDrag() {
+        if (pressedBtn == HudAndMenuRenderer.B_MUSIC || pressedBtn == HudAndMenuRenderer.B_EFFECTS) {
+            save.save();
+        }
+        pressedBtn = -1;
+    }
+
     private void onBack() {
+        finishDrag();
+        if (soundPanelOpen) {
+            soundPanelOpen = false;
+            return;
+        }
         switch (state) {
             case ST_PLAY:
                 state = ST_PAUSE;
@@ -350,6 +417,12 @@ public final class GameEngine implements PhysicsSystem.Listener {
                 break;
             case HudAndMenuRenderer.B_SOUND:
             case HudAndMenuRenderer.B_PAUSE_SOUND:
+                soundPanelOpen = true;
+                break;
+            case HudAndMenuRenderer.B_SOUND_DONE:
+                soundPanelOpen = false;
+                break;
+            case HudAndMenuRenderer.B_MUTE:
                 save.soundOn = !save.soundOn;
                 audio.setMuted(!save.soundOn);
                 save.save();
@@ -881,11 +954,14 @@ public final class GameEngine implements PhysicsSystem.Listener {
                             -player.speed * 0.2f, rng.range(40f, 160f), 0.4f, rng.range(3f, 5f), COLOR_TEAL, 0f);
                 }
             } else if (player.grounded) {
-                particles.spawn(ParticlePool.DUST, player.x - 18f, player.y - 2f,
-                        -player.speed * 0.12f + rng.range(-40f, 40f), rng.range(-150f, -20f),
-                        rng.range(0.35f, 0.7f), rng.range(3f, 7f), snow, 260f);
+                float tail = -27f * player.bodyScale;
+                float x = player.x + tail * (float) Math.cos(player.angle);
+                float y = player.y + tail * (float) Math.sin(player.angle) - 3f;
+                particles.spawn(ParticlePool.DUST, x, y, -player.vx * 0.12f + rng.range(-40f, 40f),
+                        -player.vy * 0.12f + rng.range(-145f, -28f),
+                        rng.range(0.26f, 0.51f), rng.range(3f, 7f), snow, 260f);
                 if (player.speed > 700f) {
-                    particles.spawn(ParticlePool.DUST, player.x - 26f, player.y - 2f,
+                    particles.spawn(ParticlePool.DUST, x, y,
                             -player.speed * 0.2f, rng.range(-220f, -60f),
                             rng.range(0.3f, 0.6f), rng.range(2f, 5f), snow, 260f);
                 }
@@ -1142,13 +1218,15 @@ public final class GameEngine implements PhysicsSystem.Listener {
         audio.playShatter();
         if (how != PhysicsSystem.SMASH_SHIELD) {
             bumpCombo(1);
-            int points = (how == PhysicsSystem.SMASH_STOMP ? 100 : 150) * combo;
+            int points = (how == PhysicsSystem.SMASH_STOMP ? 200 : 150) * combo;
             trickScore += points;
             if (flowActive) {
                 flowTime += 0.4f;
             }
             missions.add(MissionManager.CRYSTALS, 1);
-            objs.spawnPopup(cx, cy - ch - 50f, Strings.POP_SMASH, points, COLOR_GOLD);
+            // Leave room for the rising rider during the first part of a rebound.
+            float popupY = how == PhysicsSystem.SMASH_STOMP ? player.y - 190f : cy - ch - 50f;
+            objs.spawnPopup(cx, popupY, Strings.POP_SMASH, points, COLOR_GOLD);
         }
     }
 
@@ -1265,7 +1343,8 @@ public final class GameEngine implements PhysicsSystem.Listener {
         }
 
         canvas.save();
-        canvas.scale(scale, scale);
+        // Surface buffers can be smaller than the view. Input stays in view pixels.
+        canvas.scale(canvas.getWidth() / vw, canvas.getHeight() / vh);
         renderer.draw(canvas, camX, cy, z, a, moving ? FIXED_TIMESTEP * timeScale : 0f, time, flowGlow,
                 player.shield && !player.godMode, speedFx);
         if (crashFlash > 0f) {

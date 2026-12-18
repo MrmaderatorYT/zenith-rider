@@ -1,0 +1,5 @@
+Clip a crystal in midair to bounce back up, earn bonus points and get a one-second dash. Even a glancing hit with the tip of your board counts.
+
+Ride through misty valleys and snow-covered firs under changing light. Crystals now sit snugly in the snow.
+
+Adjust music and effects separately from the main menu or while paused. Rendering now adapts to keep long runs smoother as your phone warms up.

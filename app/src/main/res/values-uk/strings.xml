@@ -138,5 +138,8 @@
     <string name="purchase">Купити</string>
     <string name="flow_unlock_name">Потік Зеніту</string>
     <string name="flow_unlock_desc">Відкривається один раз. Трюки підвищують комбо й подовжують шарф; на x5 він запалює Потік Зеніту з енергетичним крилом.</string>
-    <string name="tut_6">Приземлений трюк дає ривок: секунду можна розбивати кристали</string>
+    <string name="tut_6">Приземли трюк або відскоч від кристала, щоб отримати ривок на секунду</string>
+    <string name="music">Музика</string>
+    <string name="effects">Ефекти</string>
+    <string name="done">Готово</string>
 </resources>

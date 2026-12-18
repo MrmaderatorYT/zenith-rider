@@ -21,7 +21,7 @@ public final class PhysicsSystem {
     public static final int SMASH_DASH = 3;
     private static final float STOMP_BOUNCE = 470f;
 
-    /** The dash that follows a landed trick: its length, the speed kick and the raised cruise. */
+    /** Shared by landed tricks and crystal rebounds. */
     public static final float DASH_TIME = 1.0f;
     private static final float DASH_KICK = 110f;
     private static final float DASH_CRUISE = 1.15f;
@@ -56,7 +56,7 @@ public final class PhysicsSystem {
         /** The tumbling body hit the snow with the given normal speed. */
         void onTumble(float impact);
 
-        /** A trick was landed on the snow and the one-second dash began. */
+        /** A landed trick or airborne crystal hit started a dash. */
         void onTrickBoost();
     }
 
@@ -133,6 +133,7 @@ public final class PhysicsSystem {
 
         final float g = GRAVITY * p.gravityScale;
         p.inUpdraft = false;
+        final boolean flying = !p.grounded && p.railIdx < 0;
         if (p.railIdx >= 0) {
             stepRail(p, dt, g);
         } else if (p.grounded) {
@@ -141,12 +142,17 @@ public final class PhysicsSystem {
             stepAir(p, dt, g, held);
         }
 
+        // Resolve the board's flight path before landing can snap it to the snow
+        // or consume a shield. A rebound continues the same jump, including its spin.
+        if (p.doomed) {
+            stepDoomed(p);
+        } else if (!collideCrystals(p) && flying) {
+            checkLanding(p);
+        }
+
         float wingTarget = p.gliding ? 1f : 0f;
         p.wingOpen += (wingTarget - p.wingOpen) * Math.min(1f, 12f * dt);
 
-        if (!p.dead) {
-            collideCrystals(p);
-        }
         if (!p.dead) {
             if (p.collecting) {
                 collectOrbs(p);
@@ -401,12 +407,9 @@ public final class PhysicsSystem {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.speed = (float) Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    }
 
-        if (p.doomed) {
-            stepDoomed(p);
-            return;
-        }
-
+    private void checkLanding(Player p) {
         // ---- landing on a rope line (only from above, while descending) ----
         if (p.vy > 0f) {
             for (int r = 0; r < WorldObjects.MAX_RAILS; r++) {
@@ -582,33 +585,98 @@ public final class PhysicsSystem {
 
     // ------------------------------------------------------------------ collisions
 
-    private void collideCrystals(Player p) {
+    /** Returns true if a crystal bounced the rider out of this step's landing. */
+    private boolean collideCrystals(Player p) {
+        final boolean airborne = !p.grounded && p.railIdx < 0;
+        if (!airborne && p.hoverLift > 24f) {
+            return false;
+        }
         for (int c = 0; c < WorldObjects.MAX_CRYSTALS; c++) {
-            if (!objs.cryActive[c] || p.hoverLift > 24f) {
+            if (!objs.cryActive[c]) {
                 continue;
             }
-            float dx = p.x - objs.cryX[c];
-            if (dx > -34f && dx < 34f && p.y > objs.cryY[c] - objs.cryH[c] + 12f) {
-                // Coming down onto the crystal from the air: it shatters under the board and
-                // gives a small bounce. Only running into its side on the snow is fatal.
-                boolean airborne = !p.grounded && p.railIdx < 0;
-                boolean fromAbove = airborne && p.vy > 0f
-                        && (p.prevY <= objs.cryY[c] - objs.cryH[c] * 0.35f || p.y <= objs.cryY[c] - objs.cryH[c] * 0.35f);
+            final float dx = p.x - objs.cryX[c];
+            final float base = objs.cryY[c];
+            final float height = objs.cryH[c];
+            if (airborne) {
+                final float from = p.prevX - objs.cryX[c];
+                if (dx < -130f || from > 130f || !touchesCrystal(p, c, from, dx)) {
+                    continue;
+                }
+                p.vx += DASH_KICK * p.boostMul;
+                p.vy = Math.min(p.vy, -STOMP_BOUNCE);
+                // A low side hit on a rising slope must clear the snow on the next step.
+                float clearance = bodyExtent(p.angle) * p.bodyScale;
+                p.y = Math.min(p.y, terrain.heightAt(p.x) - p.hoverLift - clearance - 2f);
+                p.vy = Math.min(p.vy, p.vx * terrain.slopeAt(p.x) - 260f);
+                p.speed = (float) Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+                p.dashTime = DASH_TIME;
+                p.gliding = false;
+                p.coyote = 0f;
+                p.jumpBuffer = 0f;
+                p.crouchVel -= 6f;
+                listener.onCrystalSmashed(c, SMASH_STOMP);
+                listener.onTrickBoost();
+                return true;
+            }
+            if (dx > -34f && dx < 34f && p.y > base - height + 12f) {
                 if (p.flowActive || (p.smashCrystals && p.speed > 560f)) {
                     listener.onCrystalSmashed(c, SMASH_FLOW);
                 } else if (p.dashTime > 0f) {
                     listener.onCrystalSmashed(c, SMASH_DASH);
-                } else if (fromAbove) {
-                    p.vy = -STOMP_BOUNCE;
-                    p.gliding = false;
-                    listener.onCrystalSmashed(c, SMASH_STOMP);
                 } else if (survive(p, CRASH_CRYSTAL)) {
                     listener.onCrystalSmashed(c, SMASH_SHIELD);
                 } else {
-                    return;
+                    break;
                 }
             }
         }
+        return false;
+    }
+
+    private boolean touchesCrystal(Player p, int index, float from, float to) {
+        final float seed = objs.crySeed[index];
+        final float base = objs.cryY[index];
+        final float height = objs.cryH[index];
+        // Sweep the running edge, including the nose and tail, across the three
+        // actual shard tips. The upturned ends of the board extend a little farther.
+        if (crossesTips(p, from, to, 35f * p.bodyScale, base, height, seed)) {
+            return true;
+        }
+        // Mid-flip, the shoulders or head can reach a tip before the board does.
+        float cos = (float) Math.cos(p.angle);
+        if (cos > 0.3f) {
+            return false;
+        }
+        float sin = (float) Math.sin(p.angle);
+        float offset = (p.headX * cos - p.headY * sin) * p.bodyScale;
+        float depth = (p.headX * sin + p.headY * cos + 11f) * p.bodyScale;
+        return crossesTips(p, from + offset, to + offset, 12f * p.bodyScale, base - depth, height, seed);
+    }
+
+    private static boolean crossesTips(Player p, float from, float to, float reach,
+                                       float base, float height, float seed) {
+        float mid = WorldObjects.crystalTipOffset(seed);
+        float left = WorldObjects.crystalSideOffset(seed, false);
+        float right = WorldObjects.crystalSideOffset(seed, true);
+        return crossesCrystal(p, from - mid, to - mid, reach, base - height)
+                || crossesCrystal(p, from - left, to - left, reach,
+                        base - WorldObjects.crystalSideHeight(height, seed, false))
+                || crossesCrystal(p, from - right, to - right, reach,
+                        base - WorldObjects.crystalSideHeight(height, seed, true));
+    }
+
+    /** X increases along the course. Test the lowest point inside the horizontal interval. */
+    private static boolean crossesCrystal(Player p, float from, float to, float radius, float top) {
+        if (to < -radius || from > radius) {
+            return false;
+        }
+        if (p.y >= p.prevY) {
+            return to <= radius ? p.y >= top
+                    : p.prevY + (p.y - p.prevY) * ((radius - from) / (to - from)) >= top;
+        }
+        return from >= -radius ? p.prevY >= top
+                : p.prevY + (p.y - p.prevY) * ((-radius - from) / (to - from)) >= top;
     }
 
     /**

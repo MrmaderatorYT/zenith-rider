@@ -1,6 +1,6 @@
 Zenith Rider is an endless arcade game about a rider gliding down high snowy slopes. Jump off ramps, flip through the air, ride rope lines and time every landing.
 
-Crystals are the only hazard on the slope. Crashing into one from the side ends the run, unless a shield, Zenith Flow, a dash or a smashing rider saves you. Landing on one from above shatters it and bounces you back into the air.
+Crystals are the only hazard on the slope. Hit one in midair to shatter it, bounce back up and earn a one-second dash. Each bounce scores 200 points times your new combo multiplier. Riding straight into a crystal on the snow can still end your run.
 
 WHAT YOU DO
 - Tap to jump. Jump from a launch ramp for a bigger leap.
@@ -30,6 +30,7 @@ WORLD
 
 SOUND
 - All music and sound effects are generated in real time by the game. The ambient music follows your height, the time of day and Zenith Flow.
+- Adjust music and effects separately in the main menu or while paused. Muting the game keeps both volume settings.
 
 LANGUAGES
 - English and Ukrainian. Switch between them in the menu.

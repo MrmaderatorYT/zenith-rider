@@ -94,6 +94,18 @@ public final class WorldObjects {
         return -1;
     }
 
+    public static float crystalTipOffset(float seed) {
+        return 2f + 8f * seed;
+    }
+
+    public static float crystalSideOffset(float seed, boolean right) {
+        return right ? 26f - 4f * seed : -21f - 6f * seed;
+    }
+
+    public static float crystalSideHeight(float height, float seed, boolean right) {
+        return height * (right ? 0.67f - 0.13f * seed : 0.54f + 0.12f * seed);
+    }
+
     public int spawnCrystal(float x, float groundY, float height, float seed) {
         for (int i = 0; i < MAX_CRYSTALS; i++) {
             if (!cryActive[i]) {

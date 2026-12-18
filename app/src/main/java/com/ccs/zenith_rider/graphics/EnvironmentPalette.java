@@ -54,30 +54,30 @@ public final class EnvironmentPalette {
     public static final int COLORS = 19;
 
     private static final int[][] KEY = {
-            // DAWN: cool slate sky warming to peach at the horizon, pale misty snow
-            {0xFF5C6F8C, 0xFFA9A7B8, 0xFFF2CDB0, 0xFFFFF3DC, 0xFFB9B4C4, 0xFF6E6F8E, 0xFFE9D3C8,
-                    0xFFEDE6E6, 0xFFFFFFFF, 0xFF2B2A3D, 0xFFFFC98A, 0xFFE2575C, 0xFFF6E4DA,
-                    0xFF2A2B3F, 0xFF9FA8F0, 0xFFFFD9B0, 0xFFB9B5C8, 0xFF4B4F68, 0xFFFFD9A0},
-            // DAY: airy glacier blue, bright snow
-            {0xFF5B8FBF, 0xFF9CC3DC, 0xFFE3EEF0, 0xFFFFFFF2, 0xFFB4CFE0, 0xFF6B93AD, 0xFFE6F0F2,
-                    0xFFF7F8F6, 0xFFFFFFFF, 0xFF1F2E3A, 0xFF3FE0D0, 0xFFE0444F, 0xFFFFFFFF,
-                    0xFF1C3442, 0xFF58D0EE, 0xFFFFFFE6, 0xFFC2D5DE, 0xFF2C4A5A, 0xFFFFF0C0},
-            // GOLDEN: dusty blue above warm sand and gold, cream snow
-            {0xFF6F86A8, 0xFFD9B9A0, 0xFFFFDDA6, 0xFFFFF2C8, 0xFFCBB3A8, 0xFF8A6F78, 0xFFF6D7B4,
-                    0xFFF3E2D0, 0xFFFFF6E0, 0xFF2E2030, 0xFFFFB85C, 0xFFD94A4A, 0xFFFFE6C8,
-                    0xFF2B1D2C, 0xFFF08FA8, 0xFFFFD08A, 0xFFC9A99E, 0xFF4A3A48, 0xFFFFD890},
-            // SUNSET: plum, rose and orange; the back-lit slope falls into warm shadow
-            {0xFF3A2F5C, 0xFFB5566A, 0xFFF7A064, 0xFFFFE0A8, 0xFF9A5A72, 0xFF5A3352, 0xFFE98A6E,
-                    0xFF6B4654, 0xFFFFC79A, 0xFF1C1020, 0xFFFFB347, 0xFFFFC857, 0xFFF29A7E,
-                    0xFF1A0E1C, 0xFFFF86AC, 0xFFFF9A5C, 0xFF4A2F42, 0xFF2E1A2E, 0xFFFFC870},
+            // DAWN: a peach horizon under blue shadows
+            {0xFF667F9E, 0xFFF3B7A0, 0xFFFFE8BF, 0xFFFFF5DE, 0xFFB3A2B5, 0xFF676987, 0xFFFFD6BD,
+                    0xFFFFEEE5, 0xFFFFF8E6, 0xFF242338, 0xFFFFC98A, 0xFFE2575C, 0xFFFFDDCB,
+                    0xFF2C2D44, 0xFF75C4CD, 0xFFFFCD8B, 0xFF99A1C0, 0xFF464861, 0xFFFFD9A0},
+            // DAY: glacier blue, cool shadows and white cornices
+            {0xFF437EA6, 0xFF96C6D8, 0xFFFFF4D8, 0xFFFFFFEF, 0xFF8CB2C9, 0xFF4A7689, 0xFFDAEAF0,
+                    0xFFFFFDF6, 0xFFFFFFFF, 0xFF162838, 0xFF3FE0D0, 0xFFE0444F, 0xFFFFFAEA,
+                    0xFF1F3848, 0xFF56CAD7, 0xFFFFF3CE, 0xFF98B9D1, 0xFF284A57, 0xFFFFF0C0},
+            // GOLDEN: honey light and lavender rock
+            {0xFF627F9E, 0xFFF3BD89, 0xFFFFE8AE, 0xFFFFF5D5, 0xFFC69B94, 0xFF75627B, 0xFFFFD5A8,
+                    0xFFFFF2DF, 0xFFFFF6DC, 0xFF281F33, 0xFFFFB85C, 0xFFD94A4A, 0xFFFFE3B2,
+                    0xFF2C233B, 0xFF62C4C4, 0xFFFFBF61, 0xFF9998B7, 0xFF43394B, 0xFFFFD890},
+            // SUNSET: apricot afterglow on violet snow
+            {0xFF514572, 0xFFE77B72, 0xFFFFC173, 0xFFFFEFBC, 0xFFAD647C, 0xFF53375F, 0xFFFF9876,
+                    0xFFC2878C, 0xFFFFD498, 0xFF1C1226, 0xFFFFB347, 0xFFFFC857, 0xFFFFAD77,
+                    0xFF22152F, 0xFF72D0C9, 0xFFFFA154, 0xFF63496F, 0xFF39203E, 0xFFFFC870},
             // DUSK: blue hour, a last band of dusty pink, the first lights come on
-            {0xFF232A4E, 0xFF5A5480, 0xFFC98C96, 0xFFFFD0B0, 0xFF6A5F88, 0xFF3A3560, 0xFF9A7E9C,
-                    0xFF4A4668, 0xFFC9B6D6, 0xFF12101F, 0xFF8CE8E0, 0xFFFF9A6A, 0xFF8A6F92,
-                    0xFF100E1C, 0xFFA08CFF, 0xFFE58A8A, 0xFF332F50, 0xFF1F1C35, 0xFFFFC27A},
-            // NIGHT: deep navy, moonlit blue snow
-            {0xFF0B1226, 0xFF18264A, 0xFF34507A, 0xFFEAF2FF, 0xFF24365C, 0xFF16223F, 0xFF3C5682,
-                    0xFF3A4A6E, 0xFFBFD4F5, 0xFF070A16, 0xFF6CF5E0, 0xFF6CF5E0, 0xFF2E4068,
-                    0xFF060913, 0xFF8094FF, 0xFF9CC0FF, 0xFF263352, 0xFF0F172B, 0xFFFFC66E}
+            {0xFF212948, 0xFF736599, 0xFFFFAA92, 0xFFFFD0B0, 0xFF766794, 0xFF38375D, 0xFFDA93A7,
+                    0xFF9585A8, 0xFFFFD2BE, 0xFF111226, 0xFF8CE8E0, 0xFFFF9A6A, 0xFFD499AE,
+                    0xFF12152D, 0xFF80CDDD, 0xFFE58A8A, 0xFF484670, 0xFF242340, 0xFFFFC27A},
+            // NIGHT: deep indigo and silver-blue moonlight
+            {0xFF081126, 0xFF203B62, 0xFF7795AD, 0xFFEAF2FF, 0xFF314A71, 0xFF152740, 0xFF6985A5,
+                    0xFF627FA6, 0xFFCCE5FF, 0xFF080E1F, 0xFF6CF5E0, 0xFF6CF5E0, 0xFF6283A5,
+                    0xFF080F20, 0xFF7AB8ED, 0xFFB9E0FF, 0xFF2A3A60, 0xFF122039, 0xFFFFC66E}
     };
 
     /** How dark the sky is per phase: drives stars, aurora and glow trails. */
@@ -113,7 +113,9 @@ public final class EnvironmentPalette {
     /** Unit-radius soft blobs of haze for drifting fog. */
     public final RadialGradient[] fogPuff = new RadialGradient[PHASES];
     public LinearGradient aurora;
+    public LinearGradient menuShade;
     public LinearGradient terrainShade;
+    public RadialGradient powder;
     public RadialGradient orbGlow;
     public RadialGradient goldGlow;
     public RadialGradient tealGlow;
@@ -127,27 +129,33 @@ public final class EnvironmentPalette {
     public void build(float vw, float vh) {
         for (int p = 0; p < PHASES; p++) {
             int[] k = KEY[p];
-            sky[p] = new LinearGradient(0f, 0f, 0f, vh * 0.80f,
+            sky[p] = new LinearGradient(0f, 0f, 0f, vh * 0.57f,
                     new int[]{k[SKY_TOP], k[SKY_MID], k[SKY_BOTTOM]},
-                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP);
+                    new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP);
             int hz = k[HAZE] & 0x00FFFFFF;
             mist[p] = new LinearGradient(0f, 0f, 0f, 1f,
                     new int[]{hz, hz | 0x70000000, hz | 0xFF000000},
                     new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
             int gl = k[GLOW] & 0x00FFFFFF;
             halo[p] = new RadialGradient(0f, 0f, 1f,
-                    new int[]{gl | 0xC8000000, gl | 0x66000000, gl | 0x22000000, gl},
-                    new float[]{0f, 0.10f, 0.38f, 1f}, Shader.TileMode.CLAMP);
+                    new int[]{gl | 0xE8000000, gl | 0xA0000000, gl | 0x42000000, gl},
+                    new float[]{0f, 0.085f, 0.34f, 1f}, Shader.TileMode.CLAMP);
             fogPuff[p] = new RadialGradient(0f, 0f, 1f,
                     new int[]{hz | 0x96000000, hz | 0x48000000, hz},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
         }
-        aurora = new LinearGradient(0f, vh * 0.04f, 0f, vh * 0.62f,
-                new int[]{0x0040FFC0, 0x9040FFC0, 0x585C8CFF, 0x005C8CFF},
-                new float[]{0f, 0.3f, 0.65f, 1f}, Shader.TileMode.CLAMP);
-        terrainShade = new LinearGradient(0f, -260f, 0f, 760f,
-                new int[]{0x00101830, 0x12101830, 0x50101830},
-                new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP);
+        menuShade = new LinearGradient(0f, 0f, 0f, vh,
+                new int[]{0x87131B30, 0x48131B30, 0x00131B30, 0x00131B30, 0xA0131B30, 0xDD131B30},
+                new float[]{0f, 0.15f, 0.33f, 0.63f, 0.83f, 1f}, Shader.TileMode.CLAMP);
+        aurora = new LinearGradient(0f, 0f, 0f, vh * 0.34f,
+                new int[]{0x008586DE, 0x418586DE, 0x8976E7C7, 0x2376E7C7},
+                new float[]{0f, 0.24f, 0.57f, 1f}, Shader.TileMode.CLAMP);
+        terrainShade = new LinearGradient(0f, -160f, 0f, 510f,
+                new int[]{0x00101830, 0x08101830, 0x60101830},
+                new float[]{0f, 0.31f, 1f}, Shader.TileMode.CLAMP);
+        powder = new RadialGradient(0f, 0f, 1f,
+                new int[]{0xA0F5FAFF, 0x52F5FAFF, 0x00F5FAFF},
+                new float[]{0f, 0.38f, 1f}, Shader.TileMode.CLAMP);
         orbGlow = new RadialGradient(0f, 0f, 1f,
                 new int[]{0xE0FFFFFF, 0x7066FFE6, 0x0066FFE6},
                 new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP);
